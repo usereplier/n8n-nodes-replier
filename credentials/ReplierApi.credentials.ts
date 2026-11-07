@@ -27,7 +27,7 @@ export class ReplierApi implements ICredentialType {
 			required: true,
 			default: '',
 			description:
-				'Create one in Replier under Account, AI connections, Create API key. It starts with rpl_.',
+				'Create one in Replier under Account, Integrations, API keys. It starts with rpl_.',
 		},
 		{
 			displayName: 'Base URL',
@@ -49,18 +49,7 @@ export class ReplierApi implements ICredentialType {
 	test: ICredentialTestRequest = {
 		request: {
 			baseURL: '={{$credentials.baseUrl}}',
-			url: '/mcp',
-			method: 'POST',
-			headers: {
-				Accept: 'application/json, text/event-stream',
-				'Content-Type': 'application/json',
-			},
-			body: {
-				jsonrpc: '2.0',
-				id: 1,
-				method: 'tools/call',
-				params: { name: 'list_workspaces', arguments: {} },
-			},
+			url: '/v1/workspaces',
 		},
 	};
 }

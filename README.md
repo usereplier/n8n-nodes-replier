@@ -32,12 +32,12 @@ The node can be used as a tool by n8n's AI Agent.
 
 You need a Replier account with at least one workspace.
 
-1. In Replier, open **Account → AI connections** and click **Create API key**.
+1. In Replier, open **Account → Integrations** and click **Create API key**.
 2. Name the key (for example `n8n`) and choose its access: view only, or view and change (needed for Enable and Disable).
 3. Copy the key. It starts with `rpl_` and is shown once.
 4. In n8n, create a **Replier API** credential and paste the key.
 
-The key acts as you in every workspace you belong to, with your role's permissions there. You can pause or revoke it from the same page in Replier; a revoked key stops working right away.
+The key acts as you in every workspace you belong to, with your role's permissions there. You can pause or delete it from the same page in Replier; a paused or deleted key stops working right away.
 
 ## Compatibility
 
@@ -53,7 +53,6 @@ Get Many operations follow Replier's pages for you: turn on **Return All**, or s
 
 - [n8n community nodes documentation](https://docs.n8n.io/integrations/#community-nodes)
 - [Replier](https://usereplier.com)
-- [Replier's MCP server](https://usereplier.com/connectors), which this node calls
 
 ## Version history
 
