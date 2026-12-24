@@ -10,16 +10,10 @@ import type {
 } from 'n8n-workflow';
 import { NodeApiError, NodeConnectionTypes, NodeOperationError } from 'n8n-workflow';
 
-import {
-	accountPath,
-	replierPages,
-	replierRequest,
-	splitAccount,
-	workspacePath,
-} from './GenericFunctions';
+import { accountPath, replierRequest, workspacePath } from './GenericFunctions';
+import { run } from './actions';
+import { channelName, getAccounts, getAutomations, getWorkspaces } from './loadOptions';
 import { nodeProperties } from './descriptions';
-
-const PAGE_SIZE = 50;
 
 export class Replier implements INodeType {
 	description: INodeTypeDescription = {
@@ -30,7 +24,7 @@ export class Replier implements INodeType {
 		version: 1,
 		subtitle: '={{$parameter["operation"] + ": " + $parameter["resource"]}}',
 		description:
-			'Read Instagram and Facebook comment-to-DM automations, their results and contacts in Replier',
+			'Manage Instagram and Facebook comment-to-DM automations, scheduled posts, missed comments and contacts in Replier',
 		defaults: { name: 'Replier' },
 		usableAsTool: true,
 		inputs: [NodeConnectionTypes.Main],
@@ -41,39 +35,45 @@ export class Replier implements INodeType {
 
 	methods = {
 		loadOptions: {
-			async getWorkspaces(this: ILoadOptionsFunctions): Promise<INodePropertyOptions[]> {
-				const { workspaces } = await replierRequest.call(this, 'GET', '/workspaces');
-				return ((workspaces as IDataObject[] | undefined) ?? []).map((workspace) => ({
-					name: workspace.name as string,
-					value: workspace.id as string,
-				}));
+			getWorkspaces,
+			getAccounts,
+			getAutomations,
+			async getPosts(this: ILoadOptionsFunctions): Promise<INodePropertyOptions[]> {
+				const workspaceId = this.getCurrentNodeParameter('workspaceId') as string;
+				const account = this.getCurrentNodeParameter('account') as string;
+				if (!workspaceId || !account) return [];
+				const { posts } = await replierRequest.call(
+					this,
+					'GET',
+					`${accountPath(workspaceId, account)}/posts`,
+					{ qs: { limit: 50 } },
+				);
+				return ((posts as IDataObject[] | undefined) ?? []).map((post) => {
+					const text = String(post.text ?? '')
+						.replace(/\s+/g, ' ')
+						.trim();
+					const day = String(post.timestamp ?? '').slice(0, 10);
+					return {
+						name: `${day} · ${text ? text.slice(0, 60) : (post.id as string)}`,
+						value: post.id as string,
+						description: post.permalink as string | undefined,
+					};
+				});
 			},
-			async getAccounts(this: ILoadOptionsFunctions): Promise<INodePropertyOptions[]> {
+			async getPublishingAccounts(this: ILoadOptionsFunctions): Promise<INodePropertyOptions[]> {
 				const workspaceId = this.getCurrentNodeParameter('workspaceId') as string;
 				if (!workspaceId) return [];
 				const { accounts } = await replierRequest.call(
 					this,
 					'GET',
-					`${workspacePath(workspaceId)}/accounts`,
+					`${workspacePath(workspaceId)}/publishing-accounts`,
 				);
 				return ((accounts as IDataObject[] | undefined) ?? []).map((account) => ({
-					name: `${account.name as string} (${account.channel === 'instagram' ? 'Instagram' : 'Facebook'})`,
+					name: `${account.name as string} (${channelName(account.channel)})`,
 					value: `${account.channel as string}:${account.account_id as string}`,
-				}));
-			},
-			async getAutomations(this: ILoadOptionsFunctions): Promise<INodePropertyOptions[]> {
-				const workspaceId = this.getCurrentNodeParameter('workspaceId') as string;
-				if (!workspaceId) return [];
-				const automations = await replierPages.call(
-					this,
-					`${workspacePath(workspaceId)}/automations`,
-					'automations',
-					{},
-					{ returnAll: true, limit: 0, pageSize: PAGE_SIZE },
-				);
-				return automations.map((automation) => ({
-					name: automation.name as string,
-					value: automation.id as string,
+					description: account.can_publish
+						? undefined
+						: 'Publishing is off for this account: turn it on in Replier',
 				}));
 			},
 		},
@@ -107,124 +107,4 @@ export class Replier implements INodeType {
 
 		return [returnData];
 	}
-}
-
-async function run(
-	this: IExecuteFunctions,
-	resource: string,
-	operation: string,
-	i: number,
-): Promise<IDataObject[]> {
-	const get = (path: string, qs?: IDataObject) => replierRequest.call(this, 'GET', path, { qs }, i);
-
-	if (resource === 'workspace' && operation === 'getAll') {
-		const { workspaces } = await get('/workspaces');
-		return (workspaces as IDataObject[] | undefined) ?? [];
-	}
-
-	const workspace = workspacePath(this.getNodeParameter('workspaceId', i) as string);
-	const page = (path: string, key: string, qs: IDataObject) =>
-		replierPages.call(
-			this,
-			path,
-			key,
-			qs,
-			{
-				returnAll: this.getNodeParameter('returnAll', i) as boolean,
-				limit: this.getNodeParameter('limit', i, PAGE_SIZE) as number,
-				pageSize: PAGE_SIZE,
-			},
-			i,
-		);
-
-	if (resource === 'workspace' && operation === 'getPerformance') {
-		const filters = this.getNodeParameter('filters', i) as IDataObject;
-		const options = this.getNodeParameter('performanceOptions', i) as IDataObject;
-		return [
-			await get(`${workspace}/performance`, {
-				...splitAccount(filters.account),
-				days: this.getNodeParameter('days', i) as number,
-				timezone: options.timezone,
-				start_date: options.startDate,
-				end_date: options.endDate,
-			}),
-		];
-	}
-
-	if (resource === 'account' && operation === 'getAll') {
-		const { accounts } = await get(`${workspace}/accounts`);
-		return (accounts as IDataObject[] | undefined) ?? [];
-	}
-
-	const account = () =>
-		accountPath(
-			this.getNodeParameter('workspaceId', i) as string,
-			this.getNodeParameter('account', i),
-		);
-
-	if (resource === 'account' && operation === 'getPerformance') {
-		return [
-			await get(`${account()}/performance`, {
-				days: this.getNodeParameter('days', i) as number,
-			}),
-		];
-	}
-
-	if (resource === 'post' && operation === 'getAll') {
-		const { posts } = await get(`${account()}/posts`, {
-			limit: this.getNodeParameter('postLimit', i) as number,
-		});
-		return (posts as IDataObject[] | undefined) ?? [];
-	}
-
-	if (resource === 'automation') {
-		if (operation === 'getAll') {
-			const filters = this.getNodeParameter('filters', i) as IDataObject;
-			return page(`${workspace}/automations`, 'automations', {
-				...splitAccount(filters.account),
-				search: filters.search,
-				enabled: filters.enabled,
-			});
-		}
-		const automation = `${workspace}/automations/${encodeURIComponent(
-			this.getNodeParameter('automationId', i) as string,
-		)}`;
-		if (operation === 'get') {
-			return [(await get(automation)).automation as IDataObject];
-		}
-		if (operation === 'enable' || operation === 'disable') {
-			const updated = await replierRequest.call(
-				this,
-				'PATCH',
-				automation,
-				{ body: { enabled: operation === 'enable' } },
-				i,
-			);
-			return [updated.automation as IDataObject];
-		}
-		if (operation === 'getPerformance') {
-			return [
-				await get(`${automation}/performance`, {
-					days: this.getNodeParameter('days', i) as number,
-				}),
-			];
-		}
-		if (operation === 'getActivity') {
-			return page(`${automation}/activity`, 'activity', {});
-		}
-	}
-
-	if (resource === 'contact' && operation === 'getAll') {
-		const filters = this.getNodeParameter('filters', i) as IDataObject;
-		return page(`${workspace}/contacts`, 'contacts', {
-			...splitAccount(filters.account),
-			search: filters.search,
-		});
-	}
-
-	throw new NodeOperationError(
-		this.getNode(),
-		`The operation "${operation}" is not supported for "${resource}"`,
-		{ itemIndex: i },
-	);
 }

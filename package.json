@@ -1,7 +1,7 @@
 {
 	"name": "n8n-nodes-replier",
-	"version": "0.1.0",
-	"description": "n8n node for Replier: Instagram and Facebook comment-to-DM automations, their results and contacts",
+	"version": "0.2.0",
+	"description": "n8n node for Replier: Instagram and Facebook comment-to-DM automations, scheduled posts, missed comments and contacts, with a trigger for new interactions and emails",
 	"license": "MIT",
 	"homepage": "https://usereplier.com",
 	"keywords": [
@@ -40,7 +40,8 @@
 			"dist/credentials/ReplierApi.credentials.js"
 		],
 		"nodes": [
-			"dist/nodes/Replier/Replier.node.js"
+			"dist/nodes/Replier/Replier.node.js",
+			"dist/nodes/Replier/ReplierTrigger.node.js"
 		]
 	},
 	"devDependencies": {
